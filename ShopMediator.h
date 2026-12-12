@@ -100,6 +100,7 @@ public:
         if (items.empty()) {
             throw invalid_argument("Order must contain at least one item");
         }
+
         vector<Product*> products;
         vector<int> qtys;
         for (const auto& pr : items) {
@@ -121,7 +122,9 @@ public:
             products.push_back(p);
             qtys.push_back(qty);
         }
+
         Order& order = orderManager_.createOrder(clientName);
+
         for (size_t i = 0; i < products.size(); ++i) {
             Product* p = products[i];
             int qty = qtys[i];
@@ -145,6 +148,8 @@ public:
         if (freeDelivery) {
             order.applyDiscount(make_unique<FreeDeliveryDiscount>());
         }
+
+        order.recalculateDiscounts();
         return order;
     }
 
@@ -186,6 +191,7 @@ public:
         if (st == OrderStatus::Cancelled) {
             throw logic_error("Order already cancelled");
         }
+
         if (st == OrderStatus::Pending || st == OrderStatus::Paid) {
             for (const auto& item : order->getItems()) {
                 Product* p = mainWarehouse_.findById(item.getProductId());

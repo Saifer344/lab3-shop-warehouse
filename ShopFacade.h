@@ -32,6 +32,7 @@ public:
         cout << "[Facade] Executing: " << cmd->getDescription() << endl;
         cmd->execute();
     }
+
     unique_ptr<Product> createProductByType(
         const string& type,
         int id,

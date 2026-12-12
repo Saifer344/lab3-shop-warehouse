@@ -6,7 +6,5 @@ class Order;
 class OrderObserver {
 public:
     virtual ~OrderObserver() = default;
-    virtual void onStatusChanged(const Order& order,
-                                 OrderStatus oldStatus,
-                                 OrderStatus newStatus) = 0;
+    virtual void onStatusChanged(const Order& order, OrderStatus oldStatus, OrderStatus newStatus) = 0;
 };

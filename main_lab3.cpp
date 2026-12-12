@@ -74,7 +74,7 @@ void runInteractive(ShopFacade& facade, InputHandler& chain) {
 }
 
 void demoLab1AndLab2Preserved() {
-    cout << "=== DEMO: preserved Lab1/Lab2 behaviour (factories, warehouse, proxy, discounts) ===" << endl;
+    cout << "=== DEMO: preserved Lab1/Lab2 behaviour ===" << endl;
 
     SmartphoneFactory smartphoneFactory;
     LaptopFactory laptopFactory;
@@ -99,6 +99,7 @@ void demoLab1AndLab2Preserved() {
         it->show();
     }
     cout << endl;
+
     OrderManager tmpManager(5);
     Order& o = tmpManager.createOrder("Demo");
     Product* phone = warehouse.findById(1);
@@ -120,10 +121,11 @@ void demoLab1AndLab2Preserved() {
 
 void runAcceptanceScenarios(ShopFacade& facade, ShopMediator& mediator) {
     cout << "=== ACCEPTANCE SCENARIOS (Lab3) ===" << endl << endl;
+
     cout << "--- Scenario A: stock limit ---" << endl;
     try {
         vector<pair<int, int>> itemsA = {{1, 2}};
-        Order& ordA = mediator.createOrder("ClientA", itemsA, "courier", 0, 0, false);
+        mediator.createOrder("ClientA", itemsA, "courier", 0, 0, false);
         cout << "Order A created, stock of #1 should be 8 now" << endl;
         mediator.showProducts();
 
@@ -140,11 +142,11 @@ void runAcceptanceScenarios(ShopFacade& facade, ShopMediator& mediator) {
         cout << "Scenario A error: " << e.what() << endl;
     }
     cout << endl;
+
     cout << "--- Scenario B: price snapshot + pay ---" << endl;
     try {
         vector<pair<int, int>> itemsB = {{1, 1}};
         Order& ordB = mediator.createOrder("ClientB", itemsB, "courier", 10, 0, false);
-        ordB.recalculateDiscounts();
         int totalBefore = ordB.getTotal().getValue();
         cout << "Order B total before pay: " << totalBefore << endl;
         mediator.payOrder(ordB.getId());
@@ -206,7 +208,7 @@ void runAcceptanceScenarios(ShopFacade& facade, ShopMediator& mediator) {
     }
     cout << endl;
 
-    cout << "--- Scenario E: multi-item, second product insufficient ---" << endl;
+    cout << "--- Scenario E: multi-item atomicity ---" << endl;
     try {
         int stock3 = mediator.getMainWarehouse().findById(3)->getQuantity().getValue();
         int stock6 = mediator.getMainWarehouse().findById(6)->getQuantity().getValue();
@@ -227,6 +229,22 @@ void runAcceptanceScenarios(ShopFacade& facade, ShopMediator& mediator) {
     }
     cout << endl;
 
+    cout << "--- Scenario F: ship before pay ---" << endl;
+    try {
+        vector<pair<int, int>> itemsF = {{3, 1}};
+        Order& ordF = mediator.createOrder("ShipEarly", itemsF, "pickup");
+        try {
+            mediator.shipOrder(ordF.getId());
+            cout << "ERROR: ship before pay should fail" << endl;
+        } catch (const exception& e) {
+            cout << "Ship before pay blocked: " << e.what() << endl;
+        }
+        mediator.cancelOrder(ordF.getId());
+    } catch (const exception& e) {
+        cout << "Scenario F error: " << e.what() << endl;
+    }
+    cout << endl;
+
     mediator.showStatistics();
     cout << "=== Acceptance scenarios finished ===" << endl << endl;
 }
@@ -236,7 +254,6 @@ int main() {
         Warehouse mainWarehouse(50);
         Warehouse secondWarehouse(10);
         OrderManager orderManager(5);
-        ConsoleOrderLogger logger;
 
         SmartphoneFactory smartphoneFactory;
         LaptopFactory laptopFactory;
@@ -260,10 +277,10 @@ int main() {
 
         cout << "=== Lab 3: Facade + Mediator + Command + Chain of Responsibility ===" << endl;
         cout << "Price unit: kopecks (input in rubles, e.g. 500.00 -> 50000)" << endl;
-        cout << "Weight unit: kilograms" << endl << endl;
+        cout << "Weight unit: kilograms" << endl;
+        cout << "Errors are reported via exceptions." << endl << endl;
 
         demoLab1AndLab2Preserved();
-
         runAcceptanceScenarios(facade, mediator);
 
         auto chain = buildHandlerChain();

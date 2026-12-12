@@ -47,6 +47,7 @@ inline string toLower(string s) {
               [](unsigned char c) { return static_cast<char>(tolower(c)); });
     return s;
 }
+
 inline Price parsePriceRubles(const string& s) {
     size_t pos = s.find('.');
     int rubles = 0;
@@ -76,6 +77,7 @@ public:
     void setNext(unique_ptr<InputHandler> next) {
         next_ = move(next);
     }
+
     virtual unique_ptr<Command> handle(const vector<string>& tokens,
                                        ShopFacade& facade) {
         if (next_) {
@@ -101,7 +103,7 @@ public:
 
         if (cmd == "show") {
             if (tokens.size() < 2) {
-                throw invalid_argument("Usage: show products|orders|statistics");
+                throw invalid_argument("Invalid arguments for command 'show': expected products|orders|statistics");
             }
             string what = toLower(tokens[1]);
             if (what == "products" || what == "product") {
@@ -113,7 +115,7 @@ public:
             if (what == "statistics" || what == "stats") {
                 return make_unique<ShowStatisticsCommand>(facade.getMediator());
             }
-            throw invalid_argument("Unknown show target: " + tokens[1]);
+            throw invalid_argument("Invalid arguments for command 'show': unknown target '" + tokens[1] + "'");
         }
 
         return InputHandler::handle(tokens, facade);
@@ -132,71 +134,98 @@ public:
 
         if (cmd == "add") {
             if (tokens.size() < 2 || toLower(tokens[1]) != "product") {
-                throw invalid_argument("Usage: add product <Type> <name> <price> <qty> <weight>");
+                return InputHandler::handle(tokens, facade);
             }
-            if (tokens.size() < 7) {
-                throw invalid_argument(
-                    "Usage: add product <Type> <name> <price_rub> <qty> <weight_kg>");
+            try {
+                if (tokens.size() < 7) {
+                    throw invalid_argument("expected: add product <Type> <name> <price_rub> <qty> <weight_kg>");
+                }
+                string type = tokens[2];
+                string name = tokens[3];
+                Price price = parsePriceRubles(tokens[4]);
+                int qty = stoi(tokens[5]);
+                double weight = stod(tokens[6]);
+                if (qty < 0) throw invalid_argument("quantity cannot be negative");
+                if (weight < 0) throw invalid_argument("weight cannot be negative");
+                static int nextDemoId = 100;
+                int id = nextDemoId++;
+                return make_unique<AddProductCommand>(
+                    facade, type, id, name, price, Quantity(qty), Weight(weight));
+            } catch (const invalid_argument& e) {
+                throw invalid_argument(string("Invalid arguments for command 'add product': ") + e.what());
+            } catch (const exception&) {
+                throw invalid_argument("Invalid arguments for command 'add product': bad number format");
             }
-            string type = tokens[2];
-            string name = tokens[3];
-            Price price = parsePriceRubles(tokens[4]);
-            int qty = stoi(tokens[5]);
-            double weight = stod(tokens[6]);
-            static int nextDemoId = 100;
-            int id = nextDemoId++;
-            return make_unique<AddProductCommand>(
-                facade, type, id, name, price, Quantity(qty), Weight(weight));
         }
 
         if (cmd == "change") {
             if (tokens.size() < 2) {
-                throw invalid_argument("Usage: change price|qty ...");
+                return InputHandler::handle(tokens, facade);
             }
             string sub = toLower(tokens[1]);
             if (sub == "price") {
-                if (tokens.size() < 4) {
-                    throw invalid_argument("Usage: change price <productId> <price_rub>");
+                try {
+                    if (tokens.size() < 4) {
+                        throw invalid_argument("expected: change price <productId> <price_rub>");
+                    }
+                    int id = stoi(tokens[2]);
+                    Price price = parsePriceRubles(tokens[3]);
+                    return make_unique<ChangePriceCommand>(facade.getMediator(), id, price);
+                } catch (const exception& e) {
+                    throw invalid_argument(string("Invalid arguments for command 'change price': ") + e.what());
                 }
-                int id = stoi(tokens[2]);
-                Price price = parsePriceRubles(tokens[3]);
-                return make_unique<ChangePriceCommand>(facade.getMediator(), id, price);
             }
             if (sub == "qty" || sub == "quantity") {
-                if (tokens.size() < 4) {
-                    throw invalid_argument("Usage: change qty <productId> <delta>");
+                try {
+                    if (tokens.size() < 4) {
+                        throw invalid_argument("expected: change qty <productId> <delta>");
+                    }
+                    int id = stoi(tokens[2]);
+                    int delta = stoi(tokens[3]);
+                    return make_unique<ChangeQuantityCommand>(facade.getMediator(), id, delta);
+                } catch (const exception& e) {
+                    throw invalid_argument(string("Invalid arguments for command 'change qty': ") + e.what());
                 }
-                int id = stoi(tokens[2]);
-                int delta = stoi(tokens[3]);
-                return make_unique<ChangeQuantityCommand>(facade.getMediator(), id, delta);
             }
-            throw invalid_argument("Unknown change target: " + tokens[1]);
+            return InputHandler::handle(tokens, facade);
         }
 
         if (cmd == "transfer") {
-            if (tokens.size() < 3) {
-                throw invalid_argument("Usage: transfer <productId> to_second|to_main");
+            try {
+                if (tokens.size() < 3) {
+                    throw invalid_argument("expected: transfer <productId> to_second|to_main");
+                }
+                int id = stoi(tokens[1]);
+                string dir = toLower(tokens[2]);
+                bool toSecond = (dir == "to_second" || dir == "second");
+                if (!toSecond && dir != "to_main" && dir != "main") {
+                    throw invalid_argument("direction must be to_second or to_main");
+                }
+                return make_unique<TransferProductCommand>(facade.getMediator(), id, toSecond);
+            } catch (const exception& e) {
+                throw invalid_argument(string("Invalid arguments for command 'transfer': ") + e.what());
             }
-            int id = stoi(tokens[1]);
-            string dir = toLower(tokens[2]);
-            bool toSecond = (dir == "to_second" || dir == "second");
-            if (!toSecond && dir != "to_main" && dir != "main") {
-                throw invalid_argument("Direction must be to_second or to_main");
-            }
-            return make_unique<TransferProductCommand>(facade.getMediator(), id, toSecond);
         }
 
         if (cmd == "remove") {
-            if (tokens.size() < 3 || toLower(tokens[1]) != "product") {
-                throw invalid_argument("Usage: remove product <productId>");
+            if (tokens.size() < 2 || toLower(tokens[1]) != "product") {
+                return InputHandler::handle(tokens, facade);
             }
-            int id = stoi(tokens[2]);
-            return make_unique<RemoveProductCommand>(facade.getMediator(), id);
+            try {
+                if (tokens.size() < 3) {
+                    throw invalid_argument("expected: remove product <productId>");
+                }
+                int id = stoi(tokens[2]);
+                return make_unique<RemoveProductCommand>(facade.getMediator(), id);
+            } catch (const exception& e) {
+                throw invalid_argument(string("Invalid arguments for command 'remove product': ") + e.what());
+            }
         }
 
         return InputHandler::handle(tokens, facade);
     }
 };
+
 class OrderHandler : public InputHandler {
 public:
     unique_ptr<Command> handle(const vector<string>& tokens,
@@ -209,93 +238,118 @@ public:
 
         if (cmd == "create") {
             if (tokens.size() < 2 || toLower(tokens[1]) != "order") {
-                throw invalid_argument("Usage: create order <client> <id:qty>... <delivery> ...");
+                return InputHandler::handle(tokens, facade);
             }
-            if (tokens.size() < 5) {
-                throw invalid_argument(
-                    "Usage: create order <client> <id:qty> [id:qty ...] <delivery> [percent=N] [cashback=N] [free]");
-            }
-
-            string client = tokens[2];
-            vector<pair<int, int>> items;
-            string delivery;
-            int percent = 0;
-            int cashback = 0;
-            bool freeDel = false;
-
-            size_t i = 3;
-            for (; i < tokens.size(); ++i) {
-                const string& t = tokens[i];
-                size_t colon = t.find(':');
-                if (colon == string::npos) {
-                    break;
+            try {
+                if (tokens.size() < 5) {
+                    throw invalid_argument(
+                        "expected: create order <client> <id:qty> [id:qty ...] <delivery> [percent=N] [cashback=N] [free]");
                 }
-                int pid = stoi(t.substr(0, colon));
-                int qty = stoi(t.substr(colon + 1));
-                items.emplace_back(pid, qty);
-            }
 
-            if (items.empty()) {
-                throw invalid_argument("At least one productId:qty required");
-            }
-            if (i >= tokens.size()) {
-                throw invalid_argument("Delivery type required (courier/post/pickup)");
-            }
+                string client = tokens[2];
+                vector<pair<int, int>> items;
+                string delivery;
+                int percent = 0;
+                int cashback = 0;
+                bool freeDel = false;
 
-            delivery = toLower(tokens[i++]);
-            if (delivery != "courier" && delivery != "post" && delivery != "pickup") {
-                throw invalid_argument("Unknown delivery: " + delivery);
-            }
-            for (; i < tokens.size(); ++i) {
-                string opt = tokens[i];
-                string lower = toLower(opt);
-                if (lower == "free") {
-                    freeDel = true;
-                } else if (lower.find("percent=") == 0) {
-                    percent = stoi(opt.substr(8));
-                } else if (lower.find("cashback=") == 0) {
-                    cashback = stoi(opt.substr(9));
-                } else {
-                    throw invalid_argument("Unknown option: " + opt);
+                size_t i = 3;
+                for (; i < tokens.size(); ++i) {
+                    const string& t = tokens[i];
+                    size_t colon = t.find(':');
+                    if (colon == string::npos) {
+                        break;
+                    }
+                    int pid = stoi(t.substr(0, colon));
+                    int qty = stoi(t.substr(colon + 1));
+                    items.emplace_back(pid, qty);
                 }
-            }
 
-            return make_unique<CreateOrderCommand>(
-                facade.getMediator(), client, items, delivery,
-                percent, cashback, freeDel);
+                if (items.empty()) {
+                    throw invalid_argument("at least one productId:qty required");
+                }
+                if (i >= tokens.size()) {
+                    throw invalid_argument("delivery type required (courier/post/pickup)");
+                }
+
+                delivery = toLower(tokens[i++]);
+                if (delivery != "courier" && delivery != "post" && delivery != "pickup") {
+                    throw invalid_argument("unknown delivery: " + delivery);
+                }
+
+                for (; i < tokens.size(); ++i) {
+                    string opt = tokens[i];
+                    string lower = toLower(opt);
+                    if (lower == "free") {
+                        freeDel = true;
+                    } else if (lower.find("percent=") == 0) {
+                        percent = stoi(opt.substr(8));
+                    } else if (lower.find("cashback=") == 0) {
+                        cashback = stoi(opt.substr(9));
+                    } else {
+                        throw invalid_argument("unknown option: " + opt);
+                    }
+                }
+
+                return make_unique<CreateOrderCommand>(
+                    facade.getMediator(), client, items, delivery,
+                    percent, cashback, freeDel);
+            } catch (const exception& e) {
+                throw invalid_argument(string("Invalid arguments for command 'create order': ") + e.what());
+            }
         }
 
         if (cmd == "pay") {
-            if (tokens.size() < 2) {
-                throw invalid_argument("Usage: pay <orderId>");
+            try {
+                if (tokens.size() < 2) {
+                    throw invalid_argument("expected: pay <orderId>");
+                }
+                int id = stoi(tokens[1]);
+                return make_unique<PayOrderCommand>(facade.getMediator(), id);
+            } catch (const invalid_argument& e) {
+                throw invalid_argument(string("Invalid arguments for command 'pay': ") + e.what());
+            } catch (const exception&) {
+                throw invalid_argument("Invalid arguments for command 'pay': bad order id");
             }
-            int id = stoi(tokens[1]);
-            return make_unique<PayOrderCommand>(facade.getMediator(), id);
         }
 
         if (cmd == "ship") {
-            if (tokens.size() < 2) {
-                throw invalid_argument("Usage: ship <orderId>");
+            try {
+                if (tokens.size() < 2) {
+                    throw invalid_argument("expected: ship <orderId>");
+                }
+                int id = stoi(tokens[1]);
+                return make_unique<ShipOrderCommand>(facade.getMediator(), id);
+            } catch (const invalid_argument& e) {
+                throw invalid_argument(string("Invalid arguments for command 'ship': ") + e.what());
+            } catch (const exception&) {
+                throw invalid_argument("Invalid arguments for command 'ship': bad order id");
             }
-            int id = stoi(tokens[1]);
-            return make_unique<ShipOrderCommand>(facade.getMediator(), id);
         }
 
         if (cmd == "cancel") {
-            if (tokens.size() < 2) {
-                throw invalid_argument("Usage: cancel <orderId>");
+            try {
+                if (tokens.size() < 2) {
+                    throw invalid_argument("expected: cancel <orderId>");
+                }
+                int id = stoi(tokens[1]);
+                return make_unique<CancelOrderCommand>(facade.getMediator(), id);
+            } catch (const invalid_argument& e) {
+                throw invalid_argument(string("Invalid arguments for command 'cancel': ") + e.what());
+            } catch (const exception&) {
+                throw invalid_argument("Invalid arguments for command 'cancel': bad order id");
             }
-            int id = stoi(tokens[1]);
-            return make_unique<CancelOrderCommand>(facade.getMediator(), id);
         }
 
         return InputHandler::handle(tokens, facade);
     }
 };
+
 inline unique_ptr<InputHandler> buildHandlerChain() {
     auto info = make_unique<InfoHandler>();
     auto product = make_unique<ProductHandler>();
     auto order = make_unique<OrderHandler>();
+
     product->setNext(move(order));
     info->setNext(move(product));
     return info;

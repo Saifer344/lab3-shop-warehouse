@@ -158,8 +158,6 @@ public:
             clientName_, items_, deliveryType_,
             percentDiscount_, cashbackPercent_, freeDelivery_);
         cout << "Order #" << order.getId() << " created for " << clientName_ << endl;
-        order.recalculateDiscounts();
-        order.show();
     }
 
     string getDescription() const override {

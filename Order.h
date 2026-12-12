@@ -138,7 +138,6 @@ public:
         try {
             return delivery_->getCost(*this);
         } catch (const exception&) {
-            // unavailable delivery or other error -> show 0 for display
             return Price(0);
         }
     }
